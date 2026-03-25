@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEPA Analytics Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        /* Reset and Base Styles */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #1f2937;
+        }
+
+        /* Dashboard Layout */
+        .dashboard-container {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Header */
+        .dashboard-header {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+            padding: 1rem 2rem;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .logo i {
+            font-size: 2rem;
+            color: #3b82f6;
+        }
+
+        .logo h1 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #1f2937;
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .date-range-selector {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: white;
+            padding: 0.5rem;
+            border-radius: 0.5rem;
+            border: 1px solid #e5e7eb;
+        }
+
+        .date-range-selector input {
+            padding: 0.5rem;
+            border: 1px solid #d1d5db;
+            border-radius: 0.375rem;
+            font-size: 0.875rem;
+        }
+
+        .btn {
+            padding: 0.5rem 1rem;
+            border-radius: 0.375rem;
+            font-size: 0.875rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .btn-primary {
+            background: #3b82f6;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #2563eb;
+        }
+
+        .btn-secondary {
+            background: #6b7280;
+            color: white;
+        }
+
+        .btn-refresh {
+            background: #f3f4f6;
+            color: #6b7280;
+            padding: 0.5rem;
+        }
+
+        .btn-refresh:hover {
+            background: #e5e7eb;
+        }
+
+        /* Main Dashboard */
+        .dashboard-main {
+            flex: 1;
+            padding: 2rem;
+            max-width: 1400px;
+            margin: 0 auto;
+            width: 100%;
+        }
+
+        /* Metrics Grid */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .metric-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 1rem;
+            padding: 1.5rem;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            transition: transform 0.2s;
+        }
+
+        .metric-card:hover {
+            transform: translateY(-2px);
+        }
+
+        .metric-icon {
+            width: 3rem;
+            height: 3rem;
+            border-radius: 0.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+        }
+
+        .metric-card:nth-child(1) .metric-icon {
+            background: rgba(59, 130, 246, 0.1);
+            color: #3b82f6;
+        }
+
+        .metric-card:nth-child(2) .metric-icon {
+            background: rgba(16, 185, 129, 0.1);
+            color: #10b981;
+        }
+
+        .metric-card:nth-child(3) .metric-icon {
+            background: rgba(245, 158, 11, 0.1);
+            color: #f59e0b;
+        }
+
+        .metric-card:nth-child(4) .metric-icon {
+            background: rgba(139, 92, 246, 0.1);
+            color: #8b5cf6;
+        }
+
+        .metric-content h3 {
+            font-size: 0.875rem;
+            color: #6b7280;
+            margin-bottom: 0.25rem;
+            font-weight: 500;
+        }
+
+        .metric-value {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #1f2937;
+            margin-bottom: 0.25rem;
+        }
+
+        .metric-change {
+            font-size: 0.75rem;
+            font-weight: 500;
+        }
+
+        .metric-change.positive {
+            color: #10b981;
+        }
+
+        .metric-change.negative {
+            color: #ef4444;
+        }
+
+        /* Charts Section */
+        .charts-section {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .chart-container {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 1rem;
+            padding: 1.5rem;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .chart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+
+        .chart-header h2 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: #1f2937;
+        }
+
+        .chart-controls {
+            display: flex;
+            gap: 0.25rem;
+            background: #f3f4f6;
+            padding: 0.25rem;
+            border-radius: 0.5rem;
+        }
+
+        .chart-control {
+            padding: 0.5rem 0.75rem;
+            background: transparent;
+            border: none;
+            border-radius: 0.375rem;
+            font-size: 0.75rem;
+            font-weight: 500;
+            color: #6b7280;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .chart-control.active {
+            background: white;
+            color: #3b82f6;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        }
+
+        .chart-wrapper {
+            height: 300px;
+            position: relative;
+        }
+
+        /* Loading */
+        .loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 200px;
+            color: #6b7280;
+        }
+
+        .loading i {
+            font-size: 2rem;
+            margin-right: 1rem;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        /* Responsive */
+        @media (max-width: 1024px) {
+            .charts-section {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .header-content {
+                flex-direction: column;
+                gap: 1rem;
+            }
+
+            .metrics-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .dashboard-main {
+                padding: 1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="dashboard-container">
+        <!-- Header -->
+        <header class="dashboard-header">
+            <div class="header-content">
+                <div class="logo">
+                    <i class="fas fa-bolt"></i>
+                    <h1>NEPA Analytics</h1>
+                </div>
+                <div class="header-actions">
+                    <div class="date-range-selector">
+                        <input type="date" id="startDate" />
+                        <span>to</span>
+                        <input type="date" id="endDate" />
+                        <button class="btn btn-primary" onclick="applyDateFilter()">Apply</button>
+                    </div>
+                    <button class="btn btn-secondary" onclick="exportData('excel')">
+                        <i class="fas fa-download"></i> Export Excel
+                    </button>
+                    <button class="btn btn-secondary" onclick="exportData('pdf')">
+                        <i class="fas fa-file-pdf"></i> Export PDF
+                    </button>
+                    <button class="btn btn-refresh" onclick="refreshData()">
+                        <i class="fas fa-sync-alt"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Dashboard -->
+        <main class="dashboard-main">
+            <!-- Real-time Metrics -->
+            <section class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-icon">
+                        <i class="fas fa-dollar-sign"></i>
+                    </div>
+                    <div class="metric-content">
+                        <h3>Total Payments</h3>
+                        <div class="metric-value" id="totalPayments">-</div>
+                        <div class="metric-change positive" id="paymentsChange">+0%</div>
+                    </div>
+                </div>
+
+                <div class="metric-card">
+                    <div class="metric-icon">
+                        <i class="fas fa-users"></i>
+                    </div>
+                    <div class="metric-content">
+                        <h3>Active Users</h3>
+                        <div class="metric-value" id="activeUsers">-</div>
+                        <div class="metric-change positive" id="usersChange">+0%</div>
+                    </div>
+                </div>
+
+                <div class="metric-card">
+                    <div class="metric-icon">
+                        <i class="fas fa-chart-line"></i>
+                    </div>
+                    <div class="metric-content">
+                        <h3>24h Volume</h3>
+                        <div class="metric-value" id="volume24h">-</div>
+                        <div class="metric-change positive" id="volumeChange">+0%</div>
+                    </div>
+                </div>
+
+                <div class="metric-card">
+                    <div class="metric-icon">
+                        <i class="fas fa-clock"></i>
+                    </div>
+                    <div class="metric-content">
+                        <h3>Pending</h3>
+                        <div class="metric-value" id="pendingPayments">-</div>
+                        <div class="metric-change neutral">Processing</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Charts Section -->
+            <section class="charts-section">
+                <div class="chart-container">
+                    <div class="chart-header">
+                        <h2>Payment Trends</h2>
+                        <div class="chart-controls">
+                            <button class="chart-control active" onclick="setPeriod('7d')">7D</button>
+                            <button class="chart-control" onclick="setPeriod('30d')">30D</button>
+                            <button class="chart-control" onclick="setPeriod('90d')">90D</button>
+                        </div>
+                    </div>
+                    <div class="chart-wrapper">
+                        <canvas id="paymentTrendsChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="chart-container">
+                    <div class="chart-header">
+                        <h2>Utility Breakdown</h2>
+                    </div>
+                    <div class="chart-wrapper">
+                        <canvas id="utilityBreakdownChart"></canvas>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        // Configuration
+        const API_BASE = '/api/analytics';
+        let currentPeriod = '7d';
+        let charts = {};
+
+        // Initialize dashboard
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeDashboard();
+            setDefaultDateRange();
+            loadDashboardData();
+            
+            // Set up real-time updates
+            setInterval(loadRealTimeMetrics, 30000); // Update every 30 seconds
+        });
+
+        function initializeDashboard() {
+            // Initialize charts
+            initializePaymentTrendsChart();
+            initializeUtilityBreakdownChart();
+        }
+
+        function setDefaultDateRange() {
+            const endDate = new Date();
+            const startDate = new Date(endDate.getTime() - 7 * 24 * 60 * 60 * 1000);
+            
+            document.getElementById('endDate').value = endDate.toISOString().split('T')[0];
+            document.getElementById('startDate').value = startDate.toISOString().split('T')[0];
+        }
+
+        async function loadDashboardData() {
+            try {
+                await Promise.all([
+                    loadPaymentTrends(),
+                    loadRealTimeMetrics()
+                ]);
+            } catch (error) {
+                console.error('Error loading dashboard data:', error);
+            }
+        }
+
+        async function loadPaymentTrends() {
+            try {
+                const response = await fetch(`${API_BASE}/payment-trends?startDate=${getStartDate()}&endDate=${getEndDate()}`);
+                const result = await response.json();
+                
+                if (result.success) {
+                    updatePaymentTrendsChart(result.data.dailyTrends);
+                    updateUtilityBreakdownChart(result.data.utilityBreakdown);
+                }
+            } catch (error) {
+                console.error('Error loading payment trends:', error);
+            }
+        }
+
+        async function loadRealTimeMetrics() {
+            try {
+                const response = await fetch(`${API_BASE}/real-time`);
+                const result = await response.json();
+                
+                if (result.success) {
+                    updateRealTimeMetrics(result.data);
+                }
+            } catch (error) {
+                console.error('Error loading real-time metrics:', error);
+            }
+        }
+
+        function initializePaymentTrendsChart() {
+            const ctx = document.getElementById('paymentTrendsChart').getContext('2d');
+            charts.paymentTrends = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Total Amount (XLM)',
+                        data: [],
+                        borderColor: '#3b82f6',
+                        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }, {
+                        label: 'Transaction Count',
+                        data: [],
+                        borderColor: '#10b981',
+                        backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                        tension: 0.4,
+                        fill: true,
+                        yAxisID: 'y1'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            type: 'linear',
+                            display: true,
+                            position: 'left',
+                            title: {
+                                display: true,
+                                text: 'Amount (XLM)'
+                            }
+                        },
+                        y1: {
+                            type: 'linear',
+                            display: true,
+                            position: 'right',
+                            title: {
+                                display: true,
+                                text: 'Transaction Count'
+                            },
+                            grid: {
+                                drawOnChartArea: false,
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function initializeUtilityBreakdownChart() {
+            const ctx = document.getElementById('utilityBreakdownChart').getContext('2d');
+            charts.utilityBreakdown = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Electricity', 'Water'],
+                    datasets: [{
+                        data: [],
+                        backgroundColor: ['#3b82f6', '#10b981'],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+        }
+
+        function updatePaymentTrendsChart(data) {
+            const labels = data.map(item => item._id);
+            const amounts = data.map(item => item.totalAmount);
+            const counts = data.map(item => item.transactionCount);
+
+            charts.paymentTrends.data.labels = labels;
+            charts.paymentTrends.data.datasets[0].data = amounts;
+            charts.paymentTrends.data.datasets[1].data = counts;
+            charts.paymentTrends.update();
+        }
+
+        function updateUtilityBreakdownChart(data) {
+            const labels = data.map(item => item._id);
+            const amounts = data.map(item => item.totalAmount);
+
+            charts.utilityBreakdown.data.labels = labels;
+            charts.utilityBreakdown.data.datasets[0].data = amounts;
+            charts.utilityBreakdown.update();
+        }
+
+        function updateRealTimeMetrics(metrics) {
+            document.getElementById('totalPayments').textContent = metrics.totalPayments.toLocaleString();
+            document.getElementById('activeUsers').textContent = metrics.activeUsers24h.toLocaleString();
+            document.getElementById('volume24h').textContent = `${metrics.last24hPayments} payments`;
+            document.getElementById('pendingPayments').textContent = metrics.pendingPayments.toLocaleString();
+
+            // Calculate changes (simplified)
+            const paymentsChange = ((metrics.last24hPayments / metrics.last7dPayments) * 100).toFixed(1);
+            document.getElementById('paymentsChange').textContent = `+${paymentsChange}%`;
+        }
+
+        function getStartDate() {
+            return document.getElementById('startDate').value;
+        }
+
+        function getEndDate() {
+            return document.getElementById('endDate').value;
+        }
+
+        function applyDateFilter() {
+            loadPaymentTrends();
+        }
+
+        function setPeriod(period) {
+            currentPeriod = period;
+            
+            // Update button states
+            document.querySelectorAll('.chart-control').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.target.classList.add('active');
+
+            // Update date range
+            const endDate = new Date();
+            let startDate;
+            
+            switch(period) {
+                case '7d':
+                    startDate = new Date(endDate.getTime() - 7 * 24 * 60 * 60 * 1000);
+                    break;
+                case '30d':
+                    startDate = new Date(endDate.getTime() - 30 * 24 * 60 * 60 * 1000);
+                    break;
+                case '90d':
+                    startDate = new Date(endDate.getTime() - 90 * 24 * 60 * 60 * 1000);
+                    break;
+            }
+
+            document.getElementById('startDate').value = startDate.toISOString().split('T')[0];
+            document.getElementById('endDate').value = endDate.toISOString().split('T')[0];
+            
+            loadPaymentTrends();
+        }
+
+        function refreshData() {
+            const refreshBtn = event.target.closest('.btn-refresh');
+            refreshBtn.querySelector('i').classList.add('fa-spin');
+            
+            loadDashboardData().finally(() => {
+                refreshBtn.querySelector('i').classList.remove('fa-spin');
+            });
+        }
+
+        async function exportData(format) {
+            try {
+                const response = await fetch(`${API_BASE}/export/${format}?startDate=${getStartDate()}&endDate=${getEndDate()}`);
+                
+                if (format === 'excel') {
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'nepa-analytics.xlsx';
+                    a.click();
+                    window.URL.revokeObjectURL(url);
+                } else if (format === 'pdf') {
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'nepa-analytics.pdf';
+                    a.click();
+                    window.URL.revokeObjectURL(url);
+                }
+            } catch (error) {
+                console.error('Error exporting data:', error);
+                alert('Error exporting data. Please try again.');
+            }
+        }
+    </script>
+</body>
+</html>
